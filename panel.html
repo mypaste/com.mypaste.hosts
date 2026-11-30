@@ -88,7 +88,7 @@
     height: 44px;
     padding: 0 12px 0 16px;
     border-bottom: 1px solid var(--line);
-    background: var(--surface-raised);
+    background: var(--surface-solid);
   }
   .doc-id {
     position: relative;
@@ -134,13 +134,9 @@
     gap: 6px;
     flex: none;
   }
-  .doc-sep {
-    width: 1px;
-    height: 16px;
-    flex: none;
-    margin: 0 2px;
-    background: var(--line);
-  }
+  /* Tools are flat, as in the JSON editor: a tool shows its shape only while
+     the pointer or the focus is on it, so the band carries no boxed edges of
+     its own. The one accent action is the only filled control in the row. */
   .doc-tool,
   .doc-primary {
     display: inline-flex;
@@ -150,7 +146,7 @@
     flex: none;
     height: 28px;
     padding: 0 10px;
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--ink);
@@ -159,6 +155,7 @@
     cursor: pointer;
   }
   .doc-tool:hover { background: color-mix(in oklab, var(--ink) 8%, transparent); }
+  .doc-tool svg { width: 14px; height: 14px; flex: none; }
   .doc-tool:focus-visible,
   .doc-primary:focus-visible {
     outline: 2px solid var(--accent);
@@ -269,7 +266,7 @@
     min-height: 34px;
     padding: 5px 8px 5px 12px;
     border-bottom: 1px solid var(--line);
-    background: var(--surface-raised);
+    background: var(--surface-solid);
   }
   .pane-title {
     flex: none;
@@ -297,9 +294,9 @@
     flex: none;
     height: 28px;
     padding: 0 9px;
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
-    background: var(--surface-solid);
+    background: transparent;
     color: var(--ink);
     font: 600 12px/1 var(--font-body);
     white-space: nowrap;
@@ -313,6 +310,9 @@
   .pane-tool:disabled { opacity: 0.55; cursor: default; }
   .pane-tool svg { width: 14px; height: 14px; }
 
+  /* The filter is a quiet well in the pane head, not a third boxed edge: a
+     soft fill carries it until the caret arrives, and only the focus draws a
+     ring. */
   .search {
     display: flex;
     align-items: center;
@@ -321,9 +321,9 @@
     min-width: 0;
     height: 28px;
     padding: 0 9px;
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
-    background: var(--surface-solid);
+    background: color-mix(in oklab, var(--ink) 5%, transparent);
     color: var(--ink-soft);
   }
   .search:focus-within {
@@ -981,7 +981,6 @@
     .doc-head { gap: 8px; padding: 0 8px 0 12px; }
     .doc-actions { gap: 4px; }
     .doc-tool { padding: 0 8px; }
-    .doc-sep { display: none; }
     .editor { grid-template-columns: minmax(0, 1fr); }
     .pane-head { flex-wrap: wrap; }
     .search { flex-basis: 100%; }
@@ -1012,8 +1011,13 @@
     <p id="meta" class="doc-meta"></p>
     <div class="doc-actions">
       <span id="dirty" class="dirty" hidden>未写入</span>
-      <button id="reload" class="doc-tool" type="button">重新加载</button>
-      <span class="doc-sep" aria-hidden="true"></span>
+      <button id="reload" class="doc-tool" type="button">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M13.5 8a5.5 5.5 0 1 1-1.9-4.13"></path>
+          <path d="M13.5 2.5V5H11"></path>
+        </svg>
+        重新加载
+      </button>
       <button id="apply" class="doc-primary" type="button">应用</button>
     </div>
   </header>
