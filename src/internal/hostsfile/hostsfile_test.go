@@ -16,7 +16,8 @@ const sample = `##
 ::1             localhost
 
 # dev - local services
-192.168.1.10 app.local api.local  # dev box
+# note: dev box
+192.168.1.10 app.local api.local
 # 192.168.1.11 old.local
 `
 
@@ -57,7 +58,8 @@ func TestParseClassifiesEntriesHeadingsAndOtherLines(t *testing.T) {
 	if groups := document.Groups(); len(groups) != 1 || groups[0] != "dev - local services" {
 		t.Errorf("groups = %v", groups)
 	}
-	// Six comment lines: none of them is an entry, and all are preserved.
+	// Six free comment lines: none of them is an entry, and all are preserved.
+	// The note line belongs to the entry below it, so it is not counted.
 	if document.OtherLines() != 6 {
 		t.Errorf("other lines = %d, want 6", document.OtherLines())
 	}
@@ -74,6 +76,103 @@ func TestRenderWithoutEditsKeepsEveryByte(t *testing.T) {
 	}
 	if string(rendered) != sample {
 		t.Fatalf("round trip changed the file:\n--- got ---\n%s", rendered)
+	}
+}
+
+func TestRenderMovesATrailingCommentOutOfTheEntryLine(t *testing.T) {
+	document, err := Parse([]byte("# prod\n10.1.2.3 sms.example.com  # sms 机器\n"))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if document.Repairs() != 1 {
+		t.Fatalf("repairs = %d, want 1", document.Repairs())
+	}
+	rendered, err := document.Render(document.Entries())
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	// macOS reads the words after a "#" on an enabled line as extra names, so
+	// the note goes on its own comment line and the entry keeps only its names.
+	want := "# prod\n# note: sms 机器\n10.1.2.3 sms.example.com\n"
+	if string(rendered) != want {
+		t.Fatalf("rendered =\n%s\nwant\n%s", rendered, want)
+	}
+	for _, line := range strings.Split(strings.TrimSuffix(string(rendered), "\n"), "\n") {
+		if !strings.HasPrefix(line, "#") && strings.Contains(line, "#") {
+			t.Errorf("enabled line still carries a comment: %q", line)
+		}
+	}
+
+	// The repaired file reads back as the same note, needs no repair, and
+	// renders to the same bytes.
+	repaired, err := Parse(rendered)
+	if err != nil {
+		t.Fatalf("Parse repaired: %v", err)
+	}
+	entries := repaired.Entries()
+	if len(entries) != 1 || entries[0].Comment != "sms 机器" || entries[0].Group != "prod" {
+		t.Fatalf("repaired entries = %+v", entries)
+	}
+	if repaired.Repairs() != 0 {
+		t.Errorf("repaired file still needs %d repairs", repaired.Repairs())
+	}
+	again, err := repaired.Render(entries)
+	if err != nil {
+		t.Fatalf("Render repaired: %v", err)
+	}
+	if string(again) != want {
+		t.Errorf("second render changed the file:\n%s", again)
+	}
+}
+
+func TestANoteBindsOnlyToTheEntryRightBelowIt(t *testing.T) {
+	// Each of these comment lines is followed by a comment or a blank line, so
+	// all three stay headings; the entry keeps no note and no group.
+	text := "# note: heading one\n# section\n# note: heading two\n\n10.0.0.1 a.local\n"
+	document, err := Parse([]byte(text))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	entries := document.Entries()
+	if len(entries) != 1 || entries[0].Comment != "" || entries[0].Group != "" {
+		t.Fatalf("entries = %+v", entries)
+	}
+	rendered, err := document.Render(entries)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if string(rendered) != text {
+		t.Errorf("round trip changed the file:\n%s", rendered)
+	}
+}
+
+func TestADisabledLineKeepsItsCommentAndLosesItWhenEnabled(t *testing.T) {
+	// A disabled line is inert, so it needs no repair and keeps its bytes. The
+	// moment the person enables it, the note moves off the line: otherwise the
+	// enabled form would be the one macOS misreads.
+	document, err := Parse([]byte("# 10.0.0.2 b.local # spare\n"))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if document.Repairs() != 0 {
+		t.Errorf("a disabled line needs no repair, got %d", document.Repairs())
+	}
+	entries := document.Entries()
+	rendered, err := document.Render(entries)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if string(rendered) != "# 10.0.0.2 b.local # spare\n" {
+		t.Fatalf("disabled round trip changed the file:\n%s", rendered)
+	}
+	entries[0].Enabled = true
+	enabled, err := document.Render(entries)
+	if err != nil {
+		t.Fatalf("Render enabled: %v", err)
+	}
+	want := "# note: spare\n10.0.0.2 b.local\n"
+	if string(enabled) != want {
+		t.Errorf("rendered =\n%s\nwant\n%s", enabled, want)
 	}
 }
 
@@ -104,7 +203,9 @@ func TestRenderEditsNamesAndComment(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}
-	if !strings.Contains(string(rendered), "192.168.1.10 app.local api.local new.local  # moved\n") {
+	// The note moves to its own comment line; the entry itself carries no
+	// trailing "#", which macOS would read as extra names.
+	if !strings.Contains(string(rendered), "# note: moved\n192.168.1.10 app.local api.local new.local\n") {
 		t.Errorf("edited line missing:\n%s", rendered)
 	}
 	// The untouched entry keeps its original tab separator.

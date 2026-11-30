@@ -220,6 +220,9 @@
   .dirty[data-tone="warn"] { color: var(--accent); }
   .dirty[hidden] { display: none; }
 
+  /* The notice is the same quiet well as the filter, not a raised white card:
+     the page owns one material for transient messages, and the tone colors the
+     sentence and its dot. */
   .notice {
     display: flex;
     align-items: center;
@@ -227,9 +230,9 @@
     gap: 12px;
     margin: 10px 12px 0;
     padding: 8px 12px;
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
-    background: var(--surface-raised);
+    background: color-mix(in oklab, var(--ink) 6%, transparent);
     color: var(--ink);
   }
   .notice[data-tone="success"] { color: var(--success); }
@@ -1304,8 +1307,14 @@
     return entries.map(cloneEntry);
   }
 
-  function isDirty() {
+  function hasEdits() {
     return groupEdits.length > 0 || JSON.stringify(workingCopy()) !== baseline;
+  }
+
+  function isDirty() {
+    // A file that still carries a trailing comment on an enabled line is not
+    // wrong in the page's copy, but writing it back repairs those lines.
+    return Boolean(snapshot && snapshot.needsRepair > 0) || hasEdits();
   }
 
   function setBusy(next) {
@@ -1416,8 +1425,13 @@
 
   function render() {
     var dirty = isDirty();
+    var repair = Boolean(snapshot && snapshot.needsRepair > 0) && !hasEdits();
     els.dirty.hidden = !dirty;
     els.dirty.dataset.tone = dirty ? "warn" : "";
+    els.dirty.textContent = repair ? "需修复" : "未写入";
+    els.dirty.title = repair
+      ? "行尾注释会被 macOS 当成主机名，应用后移到上一行"
+      : "";
     els.apply.disabled = busy || !dirty;
     renderMeta();
     renderGroups();
@@ -1705,6 +1719,9 @@
     var parts = [entries.length + " 条条目"];
     if (groups) parts.push(groups + " 个分组");
     if (disabled) parts.push(disabled + " 条停用");
+    if (snapshot && snapshot.needsRepair > 0) {
+      parts.push(snapshot.needsRepair + " 条行尾注释待修复");
+    }
     if (snapshot && snapshot.otherLines > 0) {
       parts.push(snapshot.otherLines + " 行原样保留");
     }
@@ -1844,15 +1861,19 @@
       entries: workingCopy(), groups: groupEdits })
       .then(function (answer) {
         var next = snapshotOf(answer);
+        var repaired = snapshot && snapshot.needsRepair > 0 ? snapshot.needsRepair : 0;
         var written = next.written;
         var changed = Boolean(next.changed);
         adopt(next, true);
+        var done = repaired
+          ? "已写入，" + repaired + " 条行尾注释移到上一行。"
+          : "已写入。";
         if (!changed) {
           showNotice("文件没有变化，未写入。", "quiet");
         } else if (written === "authorized") {
-          showNotice("已写入，系统管理员已授权。上一版本已保存为备份。", "success");
+          showNotice(done + "系统管理员已授权。上一版本已保存为备份。", "success");
         } else {
-          showNotice("已写入。上一版本已保存为备份。", "success");
+          showNotice(done + "上一版本已保存为备份。", "success");
         }
       })
       .catch(handleError)
@@ -1865,7 +1886,7 @@
   function reload() {
     if (busy) return;
     var run = load;
-    if (!isDirty()) { run(); return; }
+    if (!hasEdits()) { run(); return; }
     confirmNotice("重新加载会丢弃还没写入的改动。", "丢弃并重新加载", function () {
       run();
     });

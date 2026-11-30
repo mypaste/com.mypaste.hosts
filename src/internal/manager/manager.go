@@ -40,6 +40,7 @@ type Snapshot struct {
 	Entries            []hostsfile.Entry `json:"entries"`
 	Groups             []string          `json:"groups"`
 	OtherLines         int               `json:"otherLines"`
+	NeedsRepair        int               `json:"needsRepair"`
 	NeedsAuthorization bool              `json:"needsAuthorization"`
 	Backups            []Backup          `json:"backups,omitempty"`
 	BackupError        string            `json:"backupError,omitempty"`
@@ -113,6 +114,7 @@ func (m *Manager) Load(ctx context.Context) (Snapshot, error) {
 		Entries:            document.Entries(),
 		Groups:             document.Groups(),
 		OtherLines:         document.OtherLines(),
+		NeedsRepair:        document.Repairs(),
 		NeedsAuthorization: m.Files.NeedsAuthorization(),
 		Backups:            backups,
 	}

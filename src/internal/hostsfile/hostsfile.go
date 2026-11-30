@@ -1,8 +1,14 @@
 // Package hostsfile owns the grammar of a hosts document. An entry is an
-// address followed by one or more names, an optional trailing comment, and a
-// leading "#" that disables it; a comment line that is not a disabled entry is
-// a section heading. Every other line is kept byte for byte, so a document the
-// person has not edited renders back to the same bytes.
+// address followed by one or more names and a leading "#" that disables it; a
+// comment line that is not a disabled entry is a section heading, unless it
+// reads "note: …" directly above an entry, in which case it is that entry's
+// note. Every other line is kept byte for byte, so a document the person has
+// not edited renders back to the same bytes.
+//
+// An entry line never carries a trailing comment. macOS's resolver reads the
+// words after a "#" on an enabled line as extra names, so "10.0.0.1 sms # 机器"
+// resolves neither sms nor 机器; the note goes on its own comment line above
+// the entry instead.
 package hostsfile
 
 import (
@@ -25,6 +31,9 @@ const (
 	MaxNames      = 64
 	MaxNameBytes  = 253
 	MaxGroupBytes = 120
+	// maxCommentBytes bounds an entry's note, which is written on one comment
+	// line of its own.
+	maxCommentBytes = 200
 )
 
 // Entry is one hosts line as the page sees it. The same shape comes back from
@@ -47,6 +56,10 @@ type Entry struct {
 type entry struct {
 	Entry
 	raw string
+	// inline marks an entry whose own line carried a trailing "#" comment when
+	// the file was read. macOS resolves that line wrongly, so the entry is
+	// rewritten rather than preserved on the next render.
+	inline bool
 }
 
 // GroupOp is one change to the headings that define groups. The page makes
@@ -71,6 +84,9 @@ type line struct {
 	text    string
 	entry   *entry
 	heading string
+	// note marks a comment line that belongs to the entry below it; the entry
+	// writes it back, so the line itself is never rendered on its own.
+	note bool
 }
 
 // Document is one parsed hosts file together with the bytes it came from.
@@ -100,7 +116,18 @@ func Parse(data []byte) (*Document, error) {
 		lines = lines[:len(lines)-1]
 	}
 	group := ""
-	for _, text := range lines {
+	pendingNote := ""
+	// takeComment binds a note line to the entry right below it; without a
+	// note the comment is the one the line carried itself.
+	takeComment := func(inline string) string {
+		if pendingNote == "" {
+			return inline
+		}
+		note := pendingNote
+		pendingNote = ""
+		return note
+	}
+	for index, text := range lines {
 		trimmed := strings.TrimSpace(text)
 		switch {
 		case trimmed == "":
@@ -114,7 +141,13 @@ func Parse(data []byte) (*Document, error) {
 			}
 			ip, names, comment, ok := parseBody(body)
 			if ok {
-				document.appendEntry(text, ip, names, comment, false, group)
+				inline := comment != ""
+				document.appendEntry(text, ip, names, takeComment(comment), inline, false, group)
+				continue
+			}
+			if note, ok := parseNote(body); ok && index+1 < len(lines) && parsesAsEntry(lines[index+1]) {
+				pendingNote = note
+				document.lines = append(document.lines, line{text: text, note: true})
 				continue
 			}
 			document.other++
@@ -127,7 +160,8 @@ func Parse(data []byte) (*Document, error) {
 				document.lines = append(document.lines, line{text: text})
 				continue
 			}
-			document.appendEntry(text, ip, names, comment, true, group)
+			inline := comment != ""
+			document.appendEntry(text, ip, names, takeComment(comment), inline, true, group)
 		}
 	}
 	if len(document.entries) > MaxEntries {
@@ -136,7 +170,7 @@ func Parse(data []byte) (*Document, error) {
 	return document, nil
 }
 
-func (d *Document) appendEntry(raw, ip string, names []string, comment string, enabled bool, group string) {
+func (d *Document) appendEntry(raw, ip string, names []string, comment string, inline, enabled bool, group string) {
 	parsed := &entry{
 		Entry: Entry{
 			ID:      "e" + strconv.Itoa(len(d.entries)),
@@ -146,7 +180,8 @@ func (d *Document) appendEntry(raw, ip string, names []string, comment string, e
 			Enabled: enabled,
 			Group:   group,
 		},
-		raw: raw,
+		raw:    raw,
+		inline: inline,
 	}
 	d.entries = append(d.entries, parsed)
 	d.lines = append(d.lines, line{text: raw, entry: parsed})
@@ -169,9 +204,22 @@ func (d *Document) Entries() []Entry {
 }
 
 // OtherLines counts the non-blank lines this document does not represent as
-// entries: free comments, headings, and lines whose first field is not an
-// address. All of them are preserved unchanged.
+// entries or notes: free comments, headings, and lines whose first field is not
+// an address. All of them are preserved unchanged.
 func (d *Document) OtherLines() int { return d.other }
+
+// Repairs counts the enabled entries whose own line carries a trailing "#"
+// comment. macOS reads those words as extra names, so the mapping fails; the
+// next render moves each note onto its own line above the entry.
+func (d *Document) Repairs() int {
+	repairs := 0
+	for _, parsed := range d.entries {
+		if parsed.inline && parsed.Enabled {
+			repairs++
+		}
+	}
+	return repairs
+}
 
 // Groups lists the distinct section headings in file order.
 func (d *Document) Groups() []string {
@@ -234,6 +282,11 @@ func (d *Document) RenderWith(entries []Entry, groups []GroupOp) ([]byte, error)
 	}
 	out := make([]outLine, 0, len(d.lines)+len(added))
 	for _, source := range d.lines {
+		if source.note {
+			// The note is written back by its entry, which knows whether the
+			// entry is still there.
+			continue
+		}
 		if source.entry == nil {
 			out = append(out, outLine{text: source.text, group: source.heading})
 			continue
@@ -242,7 +295,9 @@ func (d *Document) RenderWith(entries []Entry, groups []GroupOp) ([]byte, error)
 		if !keep {
 			continue
 		}
-		out = append(out, outLine{text: renderEntry(entry, source.entry), group: source.entry.Group})
+		for _, text := range renderEntry(entry, source.entry) {
+			out = append(out, outLine{text: text, group: source.entry.Group})
+		}
 	}
 	for _, entry := range added {
 		at := -1
@@ -261,9 +316,11 @@ func (d *Document) RenderWith(entries []Entry, groups []GroupOp) ([]byte, error)
 			at = len(out)
 		}
 		rendered := renderEntry(entry, nil)
-		next := make([]outLine, 0, len(out)+1)
+		next := make([]outLine, 0, len(out)+len(rendered))
 		next = append(next, out[:at]...)
-		next = append(next, outLine{text: rendered, group: entry.Group})
+		for _, text := range rendered {
+			next = append(next, outLine{text: text, group: entry.Group})
+		}
 		next = append(next, out[at:]...)
 		out = next
 	}
@@ -442,28 +499,77 @@ func validate(entry Entry, index int) (Entry, error) {
 	clean.Names = names
 	comment := strings.TrimSpace(entry.Comment)
 	comment = strings.TrimSpace(strings.TrimPrefix(comment, "#"))
-	if strings.ContainsAny(comment, "\r\n") || len(comment) > 200 {
+	if strings.ContainsAny(comment, "\r\n") || len(comment) > maxCommentBytes {
 		return bad("备注无效")
 	}
 	clean.Comment = comment
 	return clean, nil
 }
 
-func renderEntry(entry Entry, original *entry) string {
-	if original != nil && original.IP == entry.IP &&
+// notePrefix starts the comment line that carries an entry's note. The line is
+// a plain comment to every resolver; only a line directly above an entry, in
+// this exact form, is read back as that entry's note.
+const notePrefix = "# note: "
+
+// parseNote reads a note line's body, what is left after the leading "#".
+func parseNote(body string) (string, bool) {
+	rest, ok := strings.CutPrefix(body, "note:")
+	if !ok {
+		return "", false
+	}
+	note := strings.TrimSpace(rest)
+	if note == "" || len(note) > maxCommentBytes || strings.ContainsAny(note, "\r\n") {
+		return "", false
+	}
+	return note, true
+}
+
+// parsesAsEntry reports whether one line is an entry, enabled or disabled. A
+// note binds only to a line that would otherwise parse as one, so an ordinary
+// comment above an entry stays a comment (and a heading).
+func parsesAsEntry(text string) bool {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return false
+	}
+	if strings.HasPrefix(trimmed, "#") {
+		body := strings.TrimSpace(trimmed[1:])
+		if strings.HasPrefix(body, "#") {
+			return false
+		}
+		_, _, _, ok := parseBody(body)
+		return ok
+	}
+	_, _, _, ok := parseBody(trimmed)
+	return ok
+}
+
+// renderEntry writes one entry as the lines the file needs: its note on a
+// comment line first, then the entry itself with no trailing comment. An
+// unchanged entry keeps its exact bytes, except an enabled line that carried a
+// trailing comment: that one is the form macOS misreads, so it is rewritten.
+// A disabled line is inert and keeps whatever it had.
+func renderEntry(entry Entry, original *entry) []string {
+	unchanged := original != nil && original.IP == entry.IP &&
 		original.Comment == entry.Comment &&
 		original.Enabled == entry.Enabled &&
-		sameNames(original.Names, entry.Names) {
-		return original.raw
+		sameNames(original.Names, entry.Names)
+	if unchanged && original.inline && !entry.Enabled {
+		// A disabled line is inert; it keeps the comment it was written with.
+		return []string{original.raw}
 	}
-	rendered := entry.IP + " " + strings.Join(entry.Names, " ")
+	rendered := make([]string, 0, 2)
 	if entry.Comment != "" {
-		rendered += "  # " + entry.Comment
+		rendered = append(rendered, notePrefix+entry.Comment)
 	}
+	if unchanged && !original.inline {
+		return append(rendered, original.raw)
+	}
+	text := entry.IP + " " + strings.Join(entry.Names, " ")
 	if !entry.Enabled {
-		rendered = "# " + rendered
+		text = "# " + text
 	}
-	return rendered
+	return append(rendered, text)
 }
 
 func sameNames(left, right []string) bool {

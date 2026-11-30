@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mypaste/com.mypaste.hosts/src/internal/hook"
+	"github.com/mypaste/com.mypaste.hosts/src/internal/hostsfile"
 )
 
 // These tests play the host's side of the line protocol. The manager's own
@@ -265,9 +266,29 @@ func TestPreviewRoundTripsTheFileUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read %s: %v", HostsPath, err)
 	}
-	if answer.Preview != string(current) {
+	// The one line the renderer may change is an enabled entry with a trailing
+	// "#" comment: macOS reads those words as names, so the preview moves the
+	// note to its own line. Everything else is reproduced byte for byte.
+	want := string(current)
+	document, err := hostsfile.Parse(current)
+	if err != nil {
+		t.Fatalf("parse %s: %v", HostsPath, err)
+	}
+	if document.Repairs() > 0 {
+		repaired, err := document.Render(document.Entries())
+		if err != nil {
+			t.Fatalf("render %s: %v", HostsPath, err)
+		}
+		want = string(repaired)
+	}
+	if answer.Preview != want {
 		t.Fatalf("preview differs from %s (%d vs %d bytes)",
-			HostsPath, len(answer.Preview), len(current))
+			HostsPath, len(answer.Preview), len(want))
+	}
+	for _, line := range strings.Split(strings.TrimSuffix(answer.Preview, "\n"), "\n") {
+		if !strings.HasPrefix(line, "#") && strings.Contains(line, "#") {
+			t.Fatalf("preview keeps a trailing comment on an enabled line: %q", line)
+		}
 	}
 }
 
