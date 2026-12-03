@@ -766,7 +766,11 @@
   .empty[hidden] { display: none; }
 
   /* The page's own status line, the JSON editor's 26px band: the file on the
-     left, the two looks on the right. */
+     left, the two looks on the right. A status line is a quiet well, not a
+     slab: a theme may resolve --surface-raised to pure white (#ffffff), and a
+     full-bleed band painted with it would cut the page in two. The host's own
+     status bar mixes 45% of it over the page, so this one reads the same on
+     every theme (D-1043). */
   .statusbar {
     display: flex;
     align-items: center;
@@ -775,7 +779,7 @@
     min-height: 26px;
     padding: 4px 12px;
     border-top: 1px solid var(--line);
-    background: var(--surface-raised);
+    background: color-mix(in srgb, var(--surface-raised) 45%, transparent);
     color: var(--ink-soft);
     font: 11px/1.4 var(--font-mono);
   }
