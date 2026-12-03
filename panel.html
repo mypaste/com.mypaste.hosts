@@ -69,7 +69,9 @@
   /* The document band is the JSON editor's own (its page is the reference
      for this one): one 44px head, the document's name at the left over an
      accent rule, every action flat at 28px on the right. The shell below it
-     is two panes that fill the frame; the statusbar closes the page. */
+     is a navigation rail beside one raised working sheet; the statusbar
+     closes the page. The host owns the horizontal gutter (D-1222), so the
+     page adds none of its own. */
   .page {
     height: 100%;
     display: grid;
@@ -86,7 +88,7 @@
     align-items: center;
     gap: 12px;
     height: 44px;
-    padding: 0 12px 0 16px;
+    padding: 0 0 0 2px;
     background: var(--surface-solid);
   }
   .doc-id {
@@ -230,7 +232,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin: 10px 12px 0;
+    margin: 8px 0 0;
     padding: 8px 12px;
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
@@ -268,7 +270,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 34px;
+    min-height: 38px;
     padding: 5px 8px 5px 12px;
     background: transparent;
   }
@@ -355,24 +357,22 @@
 
   .shell {
     display: grid;
-    grid-template-columns: 216px minmax(0, 1fr);
+    grid-template-columns: 208px minmax(0, 1fr);
     gap: 10px;
     align-items: stretch;
     min-height: 0;
-    padding: 10px 12px 12px;
+    padding: 8px 0 10px;
   }
-  /* The rail is a pane like the list: a 34px head, then the two fixed views
-     and the file's own groups on the solid paper. A row's actions sit in the
-     same fixed slot as its count, so revealing them never moves the name. */
+  /* The rail is the page's own navigation, not a second card: its head, the
+     two fixed views and the file's groups sit on the paper, and the list is
+     the one raised sheet beside it. A row's actions sit in the same fixed
+     slot as its count, so revealing them never moves the name. */
   .rail {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto auto;
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    border: 0;
-    border-radius: var(--radius-md);
-    background: var(--surface-raised);
   }
   .rail .pane-head { gap: 6px; }
   .rail-total {
@@ -527,21 +527,25 @@
   }
   .group-editor-actions .btn { height: 26px; padding: 0 9px; font-size: 11px; }
   .rail-hint {
-    margin: 0 6px 6px;
-    padding: 8px 8px 9px;
-    border-radius: var(--radius-sm);
-    background: color-mix(in oklab, var(--ink) 4%, transparent);
+    margin: 0;
+    padding: 10px 10px 2px;
     color: var(--ink-soft);
-    font-size: 11px;
-    line-height: 1.6;
+    font-size: 10.5px;
+    line-height: 1.55;
   }
-  /* The content column is the frame's own height: the editor holds its row,
-     and the list pane takes what is left and scrolls inside its own body. */
+  /* The content column is the page's one raised sheet: the editor and the list
+     share its frame, so the page has one working surface rather than a stack
+     of cards. The sheet takes the frame's height and the list scrolls inside
+     it; the editor's band is the sheet's first row when it is open. */
   .content {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
     min-width: 0;
     min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-raised);
   }
   .editor { grid-row: 1; }
   .list-pane {
@@ -551,22 +555,22 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    border: 0;
-    border-radius: var(--radius-md);
-    background: var(--surface-raised);
   }
   .loading { grid-row: 2; }
   .list, .empty { grid-row: 3; }
-  .list-pane .pane-head { padding-right: 10px; }
+  .list-pane .pane-head {
+    padding-right: 10px;
+    border-bottom: 1px solid var(--line);
+  }
 
   .editor {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px 14px;
-    margin: 0 0 10px;
+    margin: 0;
     padding: 12px 14px 13px;
-    border-radius: var(--radius-md);
-    background: var(--surface-raised);
+    border-bottom: 1px solid var(--line);
+    background: transparent;
   }
   .editor[hidden] { display: none; }
   .editor-title {
@@ -614,9 +618,7 @@
     gap: 8px;
   }
 
-  /* One sheet, rows without rules: the list reads as the file it is, and the
-     page keeps its edges to the two surfaces rather than a grid of lines. The
-     pane holds the sheet, so a long file scrolls the rows and nothing else. */
+  /* The sheet holds the rows; a long file scrolls the rows and nothing else. */
   .list {
     align-self: stretch;
     min-height: 0;
@@ -627,14 +629,24 @@
   .list:empty { display: none; }
 
   .row {
+    position: relative;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 12px;
-    padding: 7px 12px;
+    padding: 8px 12px;
   }
-  /* Rows are one sheet: the pointer's hover and the editing tint separate
-     them; a rule between every row would draw a grid over the file. */
+  /* The ledger's only rule: one hairline between neighbours, inset to the
+     row's text edges. Hover and the editing tint do the rest. */
+  .row + .row::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 12px;
+    right: 12px;
+    height: 1px;
+    background: var(--line);
+  }
   .row:hover { background: color-mix(in oklab, var(--ink) 4%, transparent); }
   .row[data-editing="true"] {
     background: color-mix(in oklab, var(--accent) 7%, transparent);
@@ -698,19 +710,23 @@
     min-width: 0;
   }
   .ip {
-    flex: none;
+    flex: 0 0 108px;
     color: var(--ink-soft);
     font: 600 12px/1.4 var(--font-mono);
     font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
   }
   .names {
+    flex: 1 1 auto;
     min-width: 0;
     overflow-wrap: anywhere;
     color: var(--ink);
     font: 12px/1.4 var(--font-mono);
   }
+  /* The remark starts under the names, not the switch: the address column
+     holds its width on every row so the ledger can be read downwards. */
   .comment {
-    margin: 1px 0 0;
+    margin: 1px 0 0 118px;
     color: var(--ink-soft);
     font-size: 11px;
     overflow-wrap: anywhere;
@@ -779,9 +795,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    min-height: 26px;
-    padding: 4px 12px;
-    background: color-mix(in srgb, var(--surface-raised) 45%, transparent);
+    min-height: 28px;
+    padding: 4px 2px;
+    background: transparent;
     color: var(--ink-soft);
     font: 11px/1.4 var(--font-mono);
   }
@@ -987,12 +1003,13 @@
   }
 
   @media (max-width: 560px) {
-    .doc-head { gap: 8px; padding: 0 8px 0 12px; }
+    .doc-head { gap: 8px; padding: 0 0 0 2px; }
     .doc-actions { gap: 4px; }
     .doc-tool { padding: 0 8px; }
     .editor { grid-template-columns: minmax(0, 1fr); }
     .pane-head { flex-wrap: wrap; }
     .search { flex-basis: 100%; }
+    .comment { margin-left: 0; }
     .statusbar { flex-wrap: wrap; }
     .file-sheet { padding: 14px 16px 16px; }
     .file-foot { flex-wrap: wrap; }

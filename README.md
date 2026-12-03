@@ -1,6 +1,6 @@
 # Hosts
 
-MyPaste extension `com.mypaste.hosts` (version `1.3.6`).
+MyPaste extension `com.mypaste.hosts` (version `1.3.7`).
 
 这个页面也列在 ⌘K 启动器里：输入 `>` 找到「Hosts」即可打开。
 
