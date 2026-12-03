@@ -87,7 +87,6 @@
     gap: 12px;
     height: 44px;
     padding: 0 12px 0 16px;
-    border-bottom: 1px solid var(--line);
     background: var(--surface-solid);
   }
   .doc-id {
@@ -178,16 +177,19 @@
     gap: 6px;
     height: 28px;
     padding: 0 10px;
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
-    background: var(--surface-raised);
-    color: var(--ink);
+    background: transparent;
+    color: var(--ink-soft);
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
   }
-  .btn:hover { border-color: var(--ink-soft); }
+  .btn:hover {
+    background: color-mix(in oklab, var(--ink) 6%, transparent);
+    color: var(--ink);
+  }
   .btn:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -268,8 +270,7 @@
     gap: 8px;
     min-height: 34px;
     padding: 5px 8px 5px 12px;
-    border-bottom: 1px solid var(--line);
-    background: var(--surface-solid);
+    background: transparent;
   }
   .pane-title {
     flex: none;
@@ -369,9 +370,9 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    border: 1px solid var(--line);
+    border: 0;
     border-radius: var(--radius-md);
-    background: var(--surface-solid);
+    background: var(--surface-raised);
   }
   .rail .pane-head { gap: 6px; }
   .rail-total {
@@ -392,10 +393,11 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+  /* Space, not a rule: the fixed views and the file's groups are separated by
+     breathing room alone. */
   .rail-sep {
-    height: 1px;
-    margin: 6px 9px;
-    background: var(--line);
+    height: 8px;
+    margin: 0 9px;
   }
   .group-row {
     position: relative;
@@ -493,16 +495,15 @@
     gap: 7px;
     margin: 4px 6px 2px;
     padding: 9px;
-    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    background: var(--surface-raised);
+    background: color-mix(in oklab, var(--ink) 5%, transparent);
   }
   .group-editor[hidden] { display: none; }
   .group-editor input {
     width: 100%;
     height: 28px;
     padding: 0 8px;
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: var(--surface-solid);
     color: var(--ink);
@@ -526,9 +527,10 @@
   }
   .group-editor-actions .btn { height: 26px; padding: 0 9px; font-size: 11px; }
   .rail-hint {
-    margin: 0;
-    padding: 8px 10px 9px;
-    border-top: 1px solid var(--line);
+    margin: 0 6px 6px;
+    padding: 8px 8px 9px;
+    border-radius: var(--radius-sm);
+    background: color-mix(in oklab, var(--ink) 4%, transparent);
     color: var(--ink-soft);
     font-size: 11px;
     line-height: 1.6;
@@ -549,9 +551,9 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    border: 1px solid var(--line);
+    border: 0;
     border-radius: var(--radius-md);
-    background: var(--surface-solid);
+    background: var(--surface-raised);
   }
   .loading { grid-row: 2; }
   .list, .empty { grid-row: 3; }
@@ -563,7 +565,6 @@
     gap: 10px 14px;
     margin: 0 0 10px;
     padding: 12px 14px 13px;
-    border: 1px solid var(--line);
     border-radius: var(--radius-md);
     background: var(--surface-raised);
   }
@@ -581,7 +582,7 @@
   .field input {
     height: 28px;
     padding: 0 9px;
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: var(--surface-solid);
     color: var(--ink);
@@ -613,8 +614,9 @@
     gap: 8px;
   }
 
-  /* One sheet, hairline rows: the list reads as the file it is. The pane
-     holds the sheet, so a long file scrolls the rows and nothing else. */
+  /* One sheet, rows without rules: the list reads as the file it is, and the
+     page keeps its edges to the two surfaces rather than a grid of lines. The
+     pane holds the sheet, so a long file scrolls the rows and nothing else. */
   .list {
     align-self: stretch;
     min-height: 0;
@@ -631,8 +633,9 @@
     gap: 12px;
     padding: 7px 12px;
   }
-  .row + .row { border-top: 1px solid var(--line); }
-  .row:hover { background: color-mix(in oklab, var(--ink) 3%, transparent); }
+  /* Rows are one sheet: the pointer's hover and the editing tint separate
+     them; a rule between every row would draw a grid over the file. */
+  .row:hover { background: color-mix(in oklab, var(--ink) 4%, transparent); }
   .row[data-editing="true"] {
     background: color-mix(in oklab, var(--accent) 7%, transparent);
   }
@@ -778,7 +781,6 @@
     gap: 12px;
     min-height: 26px;
     padding: 4px 12px;
-    border-top: 1px solid var(--line);
     background: color-mix(in srgb, var(--surface-raised) 45%, transparent);
     color: var(--ink-soft);
     font: 11px/1.4 var(--font-mono);
