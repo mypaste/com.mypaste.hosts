@@ -28,6 +28,12 @@ cd src && CGO_ENABLED=0 go build -trimpath ./cmd/mypaste-hosts
 
 The released archive carries one binary per platform under `bin/<goos>/<goarch>/` (darwin arm64 and amd64) plus the manifest and the page.
 
+## 致谢
+
+本扩展没有引入第三方代码，实现由本项目自己完成；/etc/hosts 的读取、解析与写回由本项目自己的 Go 程序完成。
+
+窗口、主题与剪贴板由 MyPaste 宿主提供：https://github.com/mypaste 。
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
